@@ -60,6 +60,47 @@ body {
 .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 h1, h2, h3 { margin: 0; text-wrap: balance; }
 code, pre, .mono { font-family: var(--font-code); }
+/* Pestaña Infografía multiciclo */
+.imc { display: flex; flex-direction: column; gap: 14px; }
+.imc-portada { text-align: center; color: #fff; background: linear-gradient(135deg, #0b2a6b, #1d4fd8); border-radius: 12px; padding: 18px 16px 16px; }
+.imc-portada h2 { margin: 4px 0; font-size: 2rem; }
+.imc-portada p { margin: 0; opacity: 0.85; }
+.imc-kicker { font-family: var(--font-code); font-size: 0.75rem; letter-spacing: 0.25em; opacity: 0.8; }
+.imc-card { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 14px 16px; }
+.imc-card h3 { margin: 0 0 10px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; }
+.imc-card p { margin: 0 0 8px; }
+.imc-card p:last-child { margin-bottom: 0; }
+.imc-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.imc-fila-2 { grid-template-columns: 2fr 3fr; }
+.imc-fila-3 { grid-template-columns: repeat(3, 1fr); }
+.imc-diag { display: grid; grid-template-columns: minmax(150px, 1fr) 1.2fr; gap: 14px; align-items: start; }
+.imc-diag img { width: 100%; height: auto; background: #fff; border-radius: 8px; border: 1px solid var(--line); }
+.imc-lista { list-style: none; margin: 0; padding: 0; }
+.imc-lista li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.imc-lista li:last-child { border-bottom: 0; }
+.imc-estados { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.imc-estados li { display: flex; gap: 8px; align-items: flex-start; }
+.imc-estados li p { margin: 0; }
+.imc-estados li span, .imc-ciclos span { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 5px; background: #1d4fd8; color: #fff; font-size: 0.75rem; font-weight: 700; }
+.imc-ciclos { width: 100%; border-collapse: collapse; }
+.imc-ciclos td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.imc-ciclos tr:last-child td { border-bottom: 0; }
+.imc-ciclos td:last-child { text-align: right; }
+.imc-instr { display: grid; gap: 4px; }
+.imc-instr b { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+.imc-instr div { display: flex; flex-wrap: wrap; gap: 4px; }
+.imc-instr code { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 1px 6px; }
+.imc-fmt { display: flex; flex-direction: column; gap: 5px; overflow-x: auto; font-size: 0.78rem; }
+.imc-bits, .imc-f { display: grid; grid-template-columns: 24px repeat(32, minmax(14px, 1fr)); gap: 3px; min-width: 620px; }
+.imc-bits { color: var(--muted); }
+.imc-f i { font-style: normal; font-weight: 700; font-family: var(--font-ui, inherit); align-self: center; }
+.imc-f span { grid-column: span var(--w); text-align: center; padding: 3px 2px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imc-f .fn { background: #ece6d8; color: #6b5b3a; border-color: #d8ceb6; }
+.imc-f .im { background: #e2ebfb; color: #1d4fd8; border-color: #1d4fd8; font-weight: 700; }
+.imc-f .op { background: #141a24; color: #fff; border-color: #141a24; font-weight: 700; }
+.imc-nota { margin-top: 10px !important; padding: 6px 10px; border-left: 3px solid #1d4fd8; background: var(--surface-2); border-radius: 4px; font-size: 0.85rem; }
+.imc-pie { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.15em; }
+@media (max-width: 900px) { .imc-fila, .imc-fila-2, .imc-fila-3, .imc-diag { grid-template-columns: 1fr; } .imc-diag img { max-width: 360px; } }
 .creditos { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; }
 .creditos a { color: inherit; }
 code, pre, .mono, textarea, .codeview, .bin-table, .fmt-table, .decode { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
@@ -322,6 +363,7 @@ pre.salida { margin: 0; padding: 8px 14px 12px; font-size: 12.5px; white-space: 
     <button class="tab" role="tab" id="tab-binario" data-tab="binario" aria-selected="false">Binario<span class="count" id="cnt-bin"></span></button>
     <button class="tab" role="tab" id="tab-organizacion" data-tab="organizacion" aria-selected="false">Organización</button>
     <button class="tab" role="tab" id="tab-infografia" data-tab="infografia" aria-selected="false">Infografía</button>
+    <button class="tab" role="tab" id="tab-infografia-multiciclo" data-tab="infografia-multiciclo" aria-selected="false">Infografía multiciclo</button>
   </nav>
 
   <!-- Pestaña 1: entrada C -->
@@ -583,7 +625,110 @@ beq L</td></tr>
         <div><b>Binario</b>Cada instrucción en hexadecimal y en bits coloreados por campo. Exporta <code>.hex</code>, <code>.txt</code>, <code>.bin</code> y <code>.vhd</code> (la entidad <code>memory</code> del multiciclo con el programa y sus datos ya cargados).</div>
         <div><b>Organización</b>Niveles de abstracción, la instrucción seleccionada decodificada y la tabla de formatos de la ISA.</div>
         <div><b>Infografía</b>Esta página.</div>
+        <div><b>Infografía multiciclo</b>El CPU RISC-V multiciclo en VHDL: piezas, siete estados, ciclos por instrucción, formatos y cómo simularlo en ISE 14.7.</div>
       </div>
+    </div>
+  </section>
+
+  <!-- Pestaña 6: infografía del CPU RISC-V multiciclo (VHDL) -->
+  <section class="panel" id="panel-infografia-multiciclo" role="tabpanel" hidden>
+    <div class="imc">
+      <header class="imc-portada">
+        <div class="imc-kicker">RISC-V · VHDL</div>
+        <h2>CPU RISC-V multiciclo</h2>
+        <p>Implementación del conjunto base RV32I en VHDL.</p>
+      </header>
+
+      <div class="imc-card">
+        <h3>Una CPU de 32 bits</h3>
+        <p>Ejecuta el conjunto base RISC-V (RV32I). Cada instrucción se reparte en varios ciclos de reloj y reutiliza una sola ALU y una sola memoria, con una máquina de estados como control.</p>
+      </div>
+
+      <div class="imc-fila">
+        <div class="imc-card">
+          <h3>Piezas</h3>
+          <div class="imc-diag">
+            <img src="img/cpu_multiciclo_ruta_datos.png" alt="Ruta de datos del multiciclo: PC, OldPC, memoria, IR, MDR, Immgen, banco de registros, registros A y B, muxes, ALU y ALUOut, controlados por la FSM" loading="lazy">
+            <ul class="imc-lista">
+              <li><b>PC, OldPC e IR</b> · dirección actual, dirección de la instrucción e instrucción en curso.</li>
+              <li><b>Banco de 32 registros</b> · dos lecturas y una escritura; <code>x0</code> siempre vale 0.</li>
+              <li><b>ALU</b> · suma, resta, lógica, desplazamientos y comparaciones.</li>
+              <li><b>Memoria de 4 KiB</b> · código y datos juntos, en Block RAM.</li>
+              <li><b>Muxes</b> · eligen qué entra a cada pieza; las etiquetas ALU y PC son cables unidos por nombre.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="imc-card">
+          <h3>Siete estados</h3>
+          <div class="imc-diag">
+            <img src="img/cpu_multiciclo_estados.png" alt="Máquina de estados: Fetch 0, Fetch 1, Decode, Execute, Memory 0, Memory 1 y Writeback" loading="lazy">
+            <ol class="imc-estados">
+              <li><span>0</span><p><b>Fetch 0</b> Dirección = PC; calcula PC+4.</p></li>
+              <li><span>1</span><p><b>Fetch 1</b> Guarda en IR; PC ← PC+4.</p></li>
+              <li><span>2</span><p><b>Decode</b> Lee rs1 y rs2; calcula el destino de salto.</p></li>
+              <li><span>3</span><p><b>Execute</b> La ALU opera; las ramas deciden.</p></li>
+              <li><span>4</span><p><b>Memory 0</b> Dirección a memoria; <code>sw</code> escribe.</p></li>
+              <li><span>5</span><p><b>Memory 1</b> Espera el dato; MDR lo captura.</p></li>
+              <li><span>6</span><p><b>Writeback</b> Escribe rd; <code>jal</code> y <code>jalr</code> cargan el PC.</p></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="imc-fila imc-fila-2">
+        <div class="imc-card">
+          <h3>Ciclos por instrucción</h3>
+          <table class="imc-ciclos mono">
+            <tr><td>ramas (B)</td><td><span>4</span></td></tr>
+            <tr><td>jal · auipc</td><td><span>4</span></td></tr>
+            <tr><td>sw</td><td><span>5</span></td></tr>
+            <tr><td>R · I · lui · jalr</td><td><span>5</span></td></tr>
+            <tr><td>lw</td><td><span>7</span></td></tr>
+          </table>
+        </div>
+        <div class="imc-card">
+          <h3>Instrucciones implementadas</h3>
+          <div class="imc-instr">
+            <b>Tipo R</b><div><code>add</code><code>sub</code><code>sll</code><code>slt</code><code>sltu</code><code>xor</code><code>srl</code><code>sra</code><code>or</code><code>and</code></div>
+            <b>Tipo I (ALU)</b><div><code>addi</code><code>slti</code><code>sltiu</code><code>xori</code><code>ori</code><code>andi</code><code>slli</code><code>srli</code><code>srai</code></div>
+            <b>Tipo B</b><div><code>beq</code><code>bne</code><code>blt</code><code>bge</code><code>bltu</code><code>bgeu</code></div>
+            <b>Tipo L y S</b><div><code>lw</code><code>sw</code></div>
+            <b>Saltos y tipo U</b><div><code>jal</code><code>jalr</code><code>lui</code><code>auipc</code></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="imc-card">
+        <h3>Formatos de instrucción</h3>
+        <div class="imc-fmt mono">
+          <div class="imc-bits"><span style="grid-column:2/9">31</span><span style="grid-column:9/14">24</span><span style="grid-column:14/19">19</span><span style="grid-column:19/22">14</span><span style="grid-column:22/27">11</span><span style="grid-column:27/33">6</span><span style="grid-column:33/34;text-align:right">0</span></div>
+          <div class="imc-f"><i>R</i><span class="fn" style="--w:7">funct7</span><span style="--w:5">rs2</span><span style="--w:5">rs1</span><span class="fn" style="--w:3">f3</span><span style="--w:5">rd</span><span class="op" style="--w:7">opcode</span></div>
+          <div class="imc-f"><i>I</i><span class="im" style="--w:12">imm[11:0]</span><span style="--w:5">rs1</span><span class="fn" style="--w:3">f3</span><span style="--w:5">rd</span><span class="op" style="--w:7">opcode</span></div>
+          <div class="imc-f"><i>S</i><span class="im" style="--w:7">imm[11:5]</span><span style="--w:5">rs2</span><span style="--w:5">rs1</span><span class="fn" style="--w:3">f3</span><span class="im" style="--w:5">imm[4:0]</span><span class="op" style="--w:7">opcode</span></div>
+          <div class="imc-f"><i>B</i><span class="im" style="--w:7">imm[12|10:5]</span><span style="--w:5">rs2</span><span style="--w:5">rs1</span><span class="fn" style="--w:3">f3</span><span class="im" style="--w:5">imm[4:1|11]</span><span class="op" style="--w:7">opcode</span></div>
+          <div class="imc-f"><i>U</i><span class="im" style="--w:20">imm[31:12]</span><span style="--w:5">rd</span><span class="op" style="--w:7">opcode</span></div>
+          <div class="imc-f"><i>J</i><span class="im" style="--w:20">imm[20|10:1|11|19:12]</span><span style="--w:5">rd</span><span class="op" style="--w:7">opcode</span></div>
+        </div>
+        <p class="imc-nota">El Immgen toma los campos azules del IR y arma con ellos un inmediato de 32 bits; el opcode le dice a la FSM qué camino seguir.</p>
+      </div>
+
+      <div class="imc-fila imc-fila-3">
+        <div class="imc-card">
+          <h3>Página web</h3>
+          <p>Se creó una página web capaz de traducir código <code>.c</code> a formato ensamblador tipo RISC-V, ARM y MIPS.</p>
+          <p>También permite traducciones de un ensamblador a otro y cuenta con un simulador para probar la funcionalidad del código.</p>
+          <p>Otra función importante es la creación de un archivo capaz de ser leído por la CPU, para poder probar el funcionamiento de la misma.</p>
+        </div>
+        <div class="imc-card">
+          <h3>Probada en simulación</h3>
+          <p>Cada escritura a un registro y cada <code>sw</code> se comparan, ciclo a ciclo, contra un modelo de referencia. Sin diferencias en Fibonacci hasta fib(29), en un programa de cobertura de 355 instrucciones y en 43 programas aleatorios.</p>
+        </div>
+        <div class="imc-card">
+          <h3>Cómo simular</h3>
+          <p>Para el uso de waveforms, abrir el <code>.xise</code> en ISE 14.7 y simular usando el archivo <code>.main</code>. Se recomienda correrlo a 1500 µs.</p>
+        </div>
+      </div>
+      <div class="imc-pie mono">XILINX ISE 14.7</div>
     </div>
   </section>
 

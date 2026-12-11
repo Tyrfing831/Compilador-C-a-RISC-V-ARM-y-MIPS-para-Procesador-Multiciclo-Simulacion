@@ -10,7 +10,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("ccrv:" + k, v); } catch {} },
 };
 const FASES = [["lexico", "Léxico"], ["sintactico", "Sintáctico"], ["semantico", "Semántico"], ["generacion", "Generación"], ["ensamblado", "Ensamblado"]];
-const TABS = ["codigo-c", "ensamblador", "binario", "organizacion", "infografia"];
+const TABS = ["codigo-c", "ensamblador", "binario", "organizacion", "infografia", "infografia-multiciclo"];
 let estado = { r: null, sel: null, fmt: "R", archivos: new Map() };
 
 /* ---------- pestañas ---------- */
