@@ -70,26 +70,27 @@ Memory layout: instructions from address 0, data right after them, stack growing
 
 ```text
 .
-├── index.html            # GitHub Pages entry point: opens web/compilador.html
-├── web/                  # The web page (HTML + JavaScript, no dependencies)
-│   ├── compilador.html   # Compiler and simulator
-│   ├── pruebas.html      # Automated tests
-│   ├── diagnostico.html  # Per-module diagnostics
-│   └── js/               # Lexer, parser, semantic analysis, generator, curso.js (lowering to
-│                         # 33 instructions), mips.js, arm.js, assembler, simulator and exporters
-├── ejemplos/
-│   ├── curso/            # The 6 processor examples
-│   └── *.c, *.s          # General C examples
-├── pruebas/              # Collection of 100 C programs and test-case generators
-├── python/               # Command-line version (C subset, no dependencies)
-├── docs/                 # Infographic (PDF) and diagnostic reports
-├── README.md / LEEME.md
-└── LICENSE               # Educational use license
+├── README.md / LEEME.md        # Documentation (English / Spanish)
+├── LICENSE                     # Educational use license
+├── index.html                  # GitHub Pages entry point: opens the compiler
+└── Arquitectura_y_Organizacion_de_Computadoras/
+    ├── web/                    # The web page (HTML + JavaScript, no dependencies)
+    │   ├── compilador.html     # Compiler and simulator
+    │   ├── pruebas.html        # Automated tests
+    │   ├── diagnostico.html    # Per-module diagnostics
+    │   └── js/                 # Lexer, parser, semantic analysis, generator, curso.js (lowering to
+    │                           # 33 instructions), mips.js, arm.js, assembler, simulator and exporters
+    ├── ejemplos/
+    │   ├── curso/              # The 6 processor examples
+    │   └── *.c, *.s            # General C examples
+    ├── pruebas/                # Collection of 100 C programs and test-case generators
+    ├── python/                 # Command-line version (C subset, no dependencies)
+    └── docs/                   # Infographic (PDF) and diagnostic reports
 ```
 
 ## Running it locally
 
-Serve the page locally (browsers don't load the scripts from `file://`):
+Run the commands in this section inside the `Arquitectura_y_Organizacion_de_Computadoras` folder. Serve the page locally (browsers don't load the scripts from `file://`):
 
 ```bash
 python -m http.server 8765 --directory web

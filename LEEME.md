@@ -70,26 +70,27 @@ Formato de la memoria: instrucciones desde la dirección 0, datos a continuació
 
 ```text
 .
-├── index.html            # Entrada de GitHub Pages: abre web/compilador.html
-├── web/                  # La página (HTML + JavaScript, sin dependencias)
-│   ├── compilador.html   # Compilador y simulador
-│   ├── pruebas.html      # Pruebas automáticas
-│   ├── diagnostico.html  # Diagnóstico por módulo
-│   └── js/               # Léxico, sintáctico, semántico, generador, curso.js (bajada a 33
-│                         # instrucciones), mips.js, arm.js, ensamblador, simulador y exportadores
-├── ejemplos/
-│   ├── curso/            # Los 6 ejemplos del procesador
-│   └── *.c, *.s          # Ejemplos generales de C
-├── pruebas/              # Colección de 100 programas en C y generadores de casos
-├── python/               # Versión de línea de comandos (subconjunto de C, sin dependencias)
-├── docs/                 # Infografía en PDF y reportes de diagnóstico
-├── LEEME.md / README.md
-└── LICENSE               # Licencia de uso educativo
+├── README.md / LEEME.md        # Documentación (inglés / español)
+├── LICENSE                     # Licencia de uso educativo
+├── index.html                  # Entrada de GitHub Pages: abre el compilador
+└── Arquitectura_y_Organizacion_de_Computadoras/
+    ├── web/                    # La página (HTML + JavaScript, sin dependencias)
+    │   ├── compilador.html     # Compilador y simulador
+    │   ├── pruebas.html        # Pruebas automáticas
+    │   ├── diagnostico.html    # Diagnóstico por módulo
+    │   └── js/                 # Léxico, sintáctico, semántico, generador, curso.js (bajada a 33
+    │                           # instrucciones), mips.js, arm.js, ensamblador, simulador y exportadores
+    ├── ejemplos/
+    │   ├── curso/              # Los 6 ejemplos del procesador
+    │   └── *.c, *.s            # Ejemplos generales de C
+    ├── pruebas/                # Colección de 100 programas en C y generadores de casos
+    ├── python/                 # Versión de línea de comandos (subconjunto de C, sin dependencias)
+    └── docs/                   # Infografía en PDF y reportes de diagnóstico
 ```
 
 ## Uso local
 
-Abre la página con un servidor local (los navegadores no cargan los scripts desde `file://`):
+Los comandos de esta sección se corren dentro de la carpeta `Arquitectura_y_Organizacion_de_Computadoras`. Abre la página con un servidor local (los navegadores no cargan los scripts desde `file://`):
 
 ```bash
 python -m http.server 8765 --directory web

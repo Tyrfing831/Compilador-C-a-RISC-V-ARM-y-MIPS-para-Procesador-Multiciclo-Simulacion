@@ -5,7 +5,7 @@ material_del_curso/
 respaldo_web_*/
 .claude/
 .superpowers/
-docs/superpowers/
+**/docs/superpowers/
 
 # Python
 __pycache__/
