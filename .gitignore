@@ -1,0 +1,25 @@
+# Material del curso (propiedad de sus autores): no se publica
+material_del_curso/
+
+# Respaldos y archivos de trabajo locales
+respaldo_web_*/
+.claude/
+.superpowers/
+docs/superpowers/
+
+# Python
+__pycache__/
+*.pyc
+
+# Salidas generadas por la CLI y el exportador
+*.hex
+*.mem
+*.bin
+*.coe
+*.mif
+*_logisim*.txt
+
+# Windows / OneDrive
+desktop.ini
+Thumbs.db
+*.tmp

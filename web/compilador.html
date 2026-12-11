@@ -1,0 +1,665 @@
+<meta charset="utf-8">
+<title>Compilador C a RISC-V · MIPS · ARM</title>
+<script src="js/tema.js"></script>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: banda de encabezado con la tubería de fases, pestañas, panel de trabajo y consola abajo.
+   Los colores de campo (rs1 rojo, rs2 verde, rd azul) siguen la convención de la lámina de formatos. */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --fg: #18202d;
+  --muted: #5a6476;
+  --line: #d6dce6;
+  --accent: #a3122a;
+  --accent-fg: #ffffff;
+  --rs1: #d42424;
+  --rs2: #168a35;
+  --rd: #1d4fd8;
+  --imm: #a35d00;
+  --fn: #18202d;
+  --band: #f4b400;
+  --band-ink: #2a1d00;
+  --isa: #fff04a;
+  --ok: #157a3c;
+  --warn: #9a6200;
+  --err: #c0182c;
+  --sel: #fff6c2;
+  --code-bg: #fbfcfd;
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --radius: 8px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3;
+    --line: #2e3746; --accent: #ff5d73; --accent-fg: #1a0a0d;
+    --rs1: #ff6b6b; --rs2: #4cd07a; --rd: #79a2ff; --imm: #f0b14a; --fn: #e5e9f0;
+    --band: #b98700; --band-ink: #fff7df; --isa: #8a7d00; --ok: #4cd07a; --warn: #f0b14a; --err: #ff6b7d;
+    --sel: #3a3413; --code-bg: #141920; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3;
+  --line: #2e3746; --accent: #ff5d73; --accent-fg: #1a0a0d;
+  --rs1: #ff6b6b; --rs2: #4cd07a; --rd: #79a2ff; --imm: #f0b14a; --fn: #e5e9f0;
+  --band: #b98700; --band-ink: #fff7df; --isa: #8a7d00; --ok: #4cd07a; --warn: #f0b14a; --err: #ff6b7d;
+  --sel: #3a3413; --code-bg: #141920; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+code, pre, .mono { font-family: var(--font-code); }
+.creditos { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; text-align: center; }
+.creditos a { color: inherit; }
+code, pre, .mono, textarea, .codeview, .bin-table, .fmt-table, .decode { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+button, select { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Encabezado */
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.brand h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; }
+.brand h1 .arrow { color: var(--accent); }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+select { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 7px 14px; cursor: pointer; font-weight: 500; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.small { padding: 4px 10px; font-size: 0.82rem; }
+
+/* Tubería de fases */
+.pipeline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.82rem; }
+.fase { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.fase::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.fase.ok { color: var(--fg); } .fase.ok::before { background: var(--ok); }
+.fase.err { color: var(--err); border-color: var(--err); } .fase.err::before { background: var(--err); }
+.pipe-sep { color: var(--muted); }
+
+/* Pestañas */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { border: 0; background: none; color: var(--muted); padding: 10px 16px; cursor: pointer; font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.tab .count { font-weight: 500; font-size: 0.75rem; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.panel { min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.panel-head p { margin: 0; color: var(--muted); font-size: 0.88rem; max-width: 70ch; }
+.panel-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 0.85rem; }
+
+/* Editor C */
+.editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; }
+@media (max-width: 860px) { .editor-grid { grid-template-columns: minmax(0, 1fr); } }
+.editor { display: flex; border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); overflow: hidden; height: min(68vh, 640px); min-height: 320px; }
+.gutter { font-family: var(--font-code); font-size: 13px; line-height: 20px; padding: 10px 8px 10px 10px; text-align: right; color: var(--muted); background: var(--surface-2); user-select: none; overflow: hidden; min-width: 44px; font-variant-numeric: tabular-nums; }
+.gutter div.err { color: var(--accent-fg); background: var(--err); border-radius: 3px; padding: 0 3px; }
+textarea#fuente { flex: 1; min-width: 0; border: 0; resize: none; outline: none; background: transparent; color: var(--fg); font-family: var(--font-code); font-size: 13px; line-height: 20px; padding: 10px 12px; white-space: pre; overflow: auto; tab-size: 4; }
+.aside { display: flex; flex-direction: column; gap: 12px; font-size: 0.85rem; }
+.aside section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.aside h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+.aside ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.aside code { font-size: 0.8rem; background: var(--surface-2); padding: 0 4px; border-radius: 3px; }
+
+/* Vista de código (ensamblador) */
+.codeview { border: 1px solid var(--line); border-radius: var(--radius); background: var(--code-bg); max-height: 70vh; overflow: auto; font-family: var(--font-code); font-size: 13px; line-height: 20px; padding: 8px 0; }
+.cl { display: flex; white-space: pre; padding-right: 16px; cursor: default; min-width: max-content; }
+.cl .n { color: var(--muted); width: 52px; flex: none; text-align: right; padding-right: 14px; user-select: none; font-variant-numeric: tabular-nums; }
+.cl.ins { cursor: pointer; }
+.cl.ins:hover { background: var(--surface-2); }
+.cl.sel { background: var(--sel); }
+.a-com { color: var(--muted); font-style: italic; }
+.a-dir { color: var(--accent); }
+.a-lab { color: var(--fg); font-weight: 700; }
+.a-op { color: var(--rd); font-weight: 500; }
+.a-reg { color: var(--rs2); }
+.a-num { color: var(--imm); }
+.a-str { color: var(--rs1); }
+
+/* Binario */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+thead th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-2); position: sticky; top: 0; z-index: 1; }
+.bin-table td { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+.bin-table tbody tr { cursor: pointer; }
+.bin-table tbody tr:hover { background: var(--surface-2); }
+.bin-table tbody tr.sel { background: var(--sel); }
+.bin-table tr.fn-start td { border-top: 2px solid var(--line); }
+.bits { display: inline-flex; gap: 5px; }
+.bits span { letter-spacing: 0.04em; }
+.f-rs1 { color: var(--rs1); } .f-rs2 { color: var(--rs2); } .f-rd { color: var(--rd); }
+.f-imm { color: var(--imm); } .f-fn { color: var(--fn); }
+.fmt { display: inline-block; min-width: 22px; text-align: center; font-weight: 700; font-size: 11px; border-radius: 4px; padding: 1px 5px; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); }
+.src { color: var(--muted); }
+.lab-row td { background: var(--surface-2); color: var(--fg); font-weight: 700; font-family: var(--font-code); cursor: default; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.subhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; }
+.subhead h3 { font-size: 1rem; }
+.subhead span { color: var(--muted); font-size: 0.85rem; }
+.scroll-y { max-height: 62vh; overflow: auto; }
+
+/* Organización */
+.org-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) {
+  .org-grid { grid-template-columns: minmax(0, 1fr); }
+  .org-grid > :first-child { order: 2; max-width: 360px; }
+  .stack div { padding: 6px 8px; font-size: 0.95rem; }
+}
+.stack { border: 2px solid var(--fg); background: var(--surface); }
+.stack div { border-bottom: 2px solid var(--fg); padding: 9px 8px; text-align: center; font-size: 1.05rem; }
+.stack div:last-child { border-bottom: 0; }
+.stack div.isa { background: var(--isa); color: #1a1a00; font-weight: 600; font-size: 0.98rem; }
+.stack-note { font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+.org-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.org-title { font-size: 1.7rem; font-weight: 700; color: var(--accent); }
+
+.decode { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.decode-head { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.decode-head .ins { font-family: var(--font-code); font-size: 1.15rem; font-weight: 700; }
+.decode-head .meta { color: var(--muted); font-size: 0.85rem; font-family: var(--font-code); }
+.fields { display: flex; gap: 4px; min-width: 520px; }
+.field { border: 2px solid var(--line); border-radius: 6px; padding: 4px 6px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; background: var(--code-bg); }
+.field .rng { font-size: 10px; color: var(--muted); font-family: var(--font-code); }
+.field .val { font-family: var(--font-code); font-size: 14px; font-weight: 700; letter-spacing: 0.08em; word-break: break-all; text-align: center; }
+.field .nm { font-size: 11px; font-weight: 600; }
+.field .mean { font-size: 11px; color: var(--muted); font-family: var(--font-code); text-align: center; }
+.field.rs1 { border-color: var(--rs1); } .field.rs1 .val, .field.rs1 .nm { color: var(--rs1); }
+.field.rs2 { border-color: var(--rs2); } .field.rs2 .val, .field.rs2 .nm { color: var(--rs2); }
+.field.rd { border-color: var(--rd); } .field.rd .val, .field.rd .nm { color: var(--rd); }
+.field.imm { border-color: var(--imm); } .field.imm .val, .field.imm .nm { color: var(--imm); }
+.hexline { font-family: var(--font-code); font-size: 0.85rem; color: var(--muted); }
+
+.fmt-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-weight: 600; font-size: 0.85rem; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip .count { font-weight: 500; opacity: 0.8; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+.band { background: var(--band); padding: 14px; border-radius: 4px; overflow-x: auto; }
+table.fmt-table { background: transparent; font-family: var(--font-code); font-size: 14px; width: auto; min-width: 640px; border-collapse: separate; border-spacing: 0; }
+.fmt-table th, .fmt-table td { border: 1px solid #222; padding: 4px 12px; text-align: center; background: #fff; color: #111; letter-spacing: 0.12em; }
+.fmt-table th { font-weight: 700; letter-spacing: 0.02em; font-size: 13px; text-transform: none; position: static; }
+.fmt-table td.mn, .fmt-table th.mn { background: transparent; border: 0; text-align: left; color: var(--band-ink); font-weight: 700; letter-spacing: 0; padding-right: 14px; }
+.fmt-table td.mn span { background: #f1f1f1; color: #111; padding: 0 4px; border-radius: 2px; font-weight: 500; }
+.fmt-table th.bitpos { background: transparent; border: 0; color: var(--band-ink); font-size: 11px; font-weight: 500; padding: 0 4px 2px; }
+.fmt-table .c-rs2 { border: 3px solid #1b9a3c; color: #1b9a3c; }
+.fmt-table .c-rs1 { border: 3px solid #e02424; color: #e02424; }
+.fmt-table .c-rd { border: 3px solid #1d3fe0; color: #1d3fe0; }
+.fmt-table .c-imm { border: 3px solid #b86a00; color: #8a4f00; }
+.fmt-table td.uses, .fmt-table th.uses { background: transparent; border: 0; color: var(--band-ink); letter-spacing: 0; font-size: 12px; text-align: left; padding-left: 12px; }
+.fmt-table tr.used td.mn span { background: #1b1b1b; color: #fff; }
+.fmt-table tr.used td:not(.mn):not(.uses) { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18); font-weight: 700; }
+.fmt-table tr.ext td.mn::after { content: " M"; font-size: 10px; color: var(--band-ink); }
+.fmt-desc { font-size: 0.88rem; color: var(--muted); margin: 0 0 8px; max-width: 75ch; }
+
+/* Consola */
+.console { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .console { grid-template-columns: minmax(0, 1fr); } }
+.console section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; display: flex; flex-direction: column; }
+.console h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.msgs { list-style: none; margin: 0; padding: 8px 14px 12px; font-family: var(--font-code); font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; }
+.msgs li { padding-left: 10px; border-left: 3px solid var(--line); }
+.msgs li.err { border-color: var(--err); color: var(--err); cursor: pointer; }
+.msgs li.warn { border-color: var(--warn); color: var(--warn); cursor: pointer; }
+.msgs li.ok { border-color: var(--ok); }
+.stdin-label { font-size: 0.8rem; color: var(--muted); padding: 6px 14px 4px; }
+.stdin-label code { font-size: 0.78rem; background: var(--surface-2); padding: 0 4px; border-radius: 3px; }
+textarea.stdin { margin: 0 14px 4px; width: calc(100% - 28px); min-height: 64px; resize: vertical; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); color: var(--fg); font-family: var(--font-code); font-size: 12.5px; line-height: 18px; padding: 6px 8px; }
+.exitinfo.espera { color: var(--warn); }
+pre.salida { margin: 0; padding: 8px 14px 12px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
+.exitinfo { font-size: 0.78rem; color: var(--muted); padding: 0 14px 10px; font-family: var(--font-code); }
+.toast { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 0.85rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+.empty { padding: 24px; color: var(--muted); text-align: center; }
+.archivos { border-top: 1px solid var(--line); padding: 8px 14px 12px; font-size: 0.82rem; display: flex; flex-direction: column; gap: 4px; }
+.arch-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); }
+.archivos pre { margin: 4px 0 0; padding: 6px 8px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 140px; overflow: auto; }
+.brand a { color: var(--accent); }
+
+/* Infografía */
+.info { display: flex; flex-direction: column; gap: 28px; }
+.info-intro { margin: 0; color: var(--muted); max-width: 80ch; }
+.info h2 { font-size: 1.25rem; display: flex; align-items: center; gap: 10px; }
+.info h2 .tag { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-fg); background: var(--accent); border-radius: 999px; padding: 2px 10px; }
+.info-sub { margin: 4px 0 14px; color: var(--muted); font-size: 0.9rem; }
+.ejemplo-c { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
+.ejemplo-c pre { margin: 0; font-size: 13px; line-height: 1.5; }
+.ejemplo-c p { margin: 0; color: var(--muted); font-size: 0.88rem; max-width: 52ch; }
+.flujo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; counter-reset: paso; }
+.etapa.ancha { grid-column: 1 / -1; }
+.trad-wrap { overflow-x: auto; }
+.etapa { position: relative; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--c, var(--accent)); border-radius: var(--radius); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.etapa header { display: flex; align-items: center; gap: 10px; }
+.etapa .num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; background: var(--c, var(--accent)); color: #fff; }
+.etapa h3 { font-size: 1rem; }
+.etapa .arch { font-family: var(--font-code); font-size: 0.72rem; color: var(--muted); }
+.etapa .io { font-size: 0.8rem; color: var(--muted); }
+.etapa .io b { color: var(--fg); font-weight: 600; }
+.etapa p { margin: 0; font-size: 0.88rem; }
+.etapa .mues { background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: var(--font-code); font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; margin: 0; }
+.toks { display: flex; flex-wrap: wrap; gap: 4px; }
+.toks span { font-family: var(--font-code); font-size: 12px; border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 1px 6px; }
+.toks span.k { color: var(--rd); } .toks span.n { color: var(--imm); } .toks span.i { color: var(--rs2); }
+.check { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; display: flex; flex-direction: column; gap: 3px; }
+.check li::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+.bits { display: flex; flex-wrap: wrap; gap: 3px; font-family: var(--font-code); font-size: 11.5px; }
+.bits span { display: flex; flex-direction: column; align-items: center; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; background: var(--code-bg); }
+.bits small { font-family: var(--font-ui); font-size: 0.65rem; color: var(--muted); }
+.trad { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.trad th, .trad td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.trad th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-2); }
+.trad td { font-family: var(--font-code); white-space: pre; }
+.trad td.nota { font-family: var(--font-ui); white-space: normal; color: var(--muted); }
+.cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.cifras div { background: var(--surface-2); border-radius: 6px; padding: 6px 4px; }
+.cifras b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.cifras small { font-size: 0.7rem; color: var(--muted); }
+.reglas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.regla { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; font-size: 0.86rem; }
+.regla b { display: block; margin-bottom: 2px; }
+.regla code { font-size: 0.8rem; }
+.pantalla { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.maqueta { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.78rem; }
+.maqueta .fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.maqueta .caja { border: 1px dashed var(--muted); border-radius: 5px; padding: 5px 8px; background: var(--surface-2); position: relative; }
+.maqueta .grande { flex: 1; min-height: 70px; display: grid; place-items: center; color: var(--muted); }
+.maqueta .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pin { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: 0.72rem; font-weight: 700; margin-right: 4px; flex: none; }
+.pasos-ui { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pasos-ui li { display: flex; gap: 8px; font-size: 0.9rem; }
+.pasos-ui li p { margin: 0; }
+.pasos-ui li p small { display: block; color: var(--muted); font-size: 0.82rem; }
+.pestanas-ui { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.pestanas-ui div { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; font-size: 0.85rem; }
+.pestanas-ui b { display: block; margin-bottom: 2px; font-size: 0.92rem; }
+@media (max-width: 860px) { .pantalla { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Compilador C <span class="arrow">→</span> RISC-V · MIPS · ARM</h1>
+      <p>C a ensamblador y código máquina de RISC-V, MIPS32 y ARMv7, en el navegador · <a href="pruebas.html">pruebas automáticas</a></p>
+    </div>
+    <div class="controls">
+      <label for="ejemplo">Ejemplo
+        <select id="ejemplo">
+          <!-- los ejemplos del curso se llenan desde js/casos_curso.js -->
+          <optgroup label="Errores (detección)">
+            <option value="error_lexico">error_lexico.c</option>
+            <option value="error_semantico">error_semantico.c</option>
+          </optgroup>
+        </select>
+      </label>
+      <label for="isa">ISA
+        <select id="isa">
+          <option value="riscv">RISC-V</option>
+          <option value="mips">MIPS32</option>
+          <option value="arm">ARMv7 (A32)</option>
+        </select>
+      </label>
+      <button class="btn" id="btn-compilar" type="button">Compilar</button>
+      <button class="btn primary" id="btn-ejecutar" type="button">Ejecutar</button>
+      <button class="btn" id="btn-tema" type="button">☾ Modo oscuro</button>
+    </div>
+  </header>
+
+  <div class="pipeline" id="pipeline" aria-label="Fases del compilador"></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-codigo-c" data-tab="codigo-c" aria-selected="true">Código C</button>
+    <button class="tab" role="tab" id="tab-ensamblador" data-tab="ensamblador" aria-selected="false">Ensamblador<span class="count" id="cnt-asm"></span></button>
+    <button class="tab" role="tab" id="tab-binario" data-tab="binario" aria-selected="false">Binario<span class="count" id="cnt-bin"></span></button>
+    <button class="tab" role="tab" id="tab-organizacion" data-tab="organizacion" aria-selected="false">Organización</button>
+    <button class="tab" role="tab" id="tab-infografia" data-tab="infografia" aria-selected="false">Infografía</button>
+  </nav>
+
+  <!-- Pestaña 1: entrada C -->
+  <section class="panel" id="panel-codigo-c" role="tabpanel">
+    <div class="editor-grid">
+      <div class="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <textarea id="fuente" spellcheck="false" aria-label="Código fuente en C" wrap="off"></textarea>
+      </div>
+      <div class="aside">
+        <section>
+          <h3>Lenguaje admitido</h3>
+          <ul>
+            <li><code>char short int long</code>, <code>unsigned</code></li>
+            <li>Punteros, arreglos de varias dimensiones, punteros a función</li>
+            <li><code>struct union enum typedef</code>, <code>static</code>, <code>const</code></li>
+            <li><code>if while do for switch break continue</code>, <code>?:</code>, coma</li>
+            <li><code>sizeof</code>, conversiones <code>(tipo)</code>, literales compuestos</li>
+            <li>Preprocesador: <code>#define</code> con parámetros, <code>#if #ifdef #endif</code></li>
+            <li><code>string.h ctype.h stdlib.h</code>: <code>strlen strcpy strcmp memcpy toupper isdigit abs atoi rand</code>…</li>
+            <li>No disponible en el procesador del curso: <code>float double</code> y <code>math.h</code> (no hay punto flotante), <code>printf scanf puts getchar fopen malloc exit</code> (necesitan <code>ecall</code>)</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Procesador del curso</h3>
+          <ul>
+            <li>Solo 33 instrucciones: tipo R, I, cargas, almacenamientos y saltos B; sin <code>jal lui ecall mul</code></li>
+            <li>Llamadas con <code>addi ra, x0, n</code> + <code>beq</code>; regreso comparando <code>ra</code></li>
+            <li>Sin <code>printf</code>: el resultado queda en <code>a0</code> y en las variables globales</li>
+            <li>Exporta un <code>.vhd</code> con el nombre del programa (entidad <code>memory</code>) para cargarlo en el multiciclo</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Fases</h3>
+          <ul>
+            <li>Léxico: tokens</li>
+            <li>Sintáctico: árbol (AST)</li>
+            <li>Semántico: tipos y ámbitos</li>
+            <li>Generación: ensamblador RV32</li>
+            <li>Ensamblado: código máquina</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pestaña 2: ensamblador -->
+  <section class="panel" id="panel-ensamblador" role="tabpanel" hidden>
+    <div class="panel-head">
+      <p id="asm-info">Ensamblador con sintaxis de RARS. Haz clic en una instrucción para ver su codificación en la pestaña Binario.</p>
+      <div class="panel-tools">
+        <label><input type="checkbox" id="chk-comentarios" checked> Comentarios</label>
+        <button class="btn small" type="button" id="btn-copiar-asm">Copiar .s</button>
+        <button class="btn small primary" type="button" id="btn-copiar-cpulator" hidden>Copiar para CPUlator</button>
+      </div>
+    </div>
+    <div class="codeview" id="asm-view"></div>
+  </section>
+
+  <!-- Pestaña 3: binario -->
+  <section class="panel" id="panel-binario" role="tabpanel" hidden>
+    <div class="panel-head">
+      <p>Cada pseudoinstrucción se expande en instrucciones reales. Los bits se colorean por campo: <span class="f-rs1">rs1</span>, <span class="f-rs2">rs2</span>, <span class="f-rd">rd</span>, <span class="f-imm">inmediato</span> y funct/opcode.</p>
+      <div class="panel-tools">
+        <button class="btn small" type="button" id="btn-copiar-text">Copiar .text (hex)</button>
+        <button class="btn small" type="button" id="btn-copiar-data">Copiar .data (hex)</button>
+        <button class="btn small primary" type="button" id="btn-exportar-hex">Exportar .hex</button>
+        <button class="btn small" type="button" id="btn-exportar-txt">Exportar .txt (bits)</button>
+        <button class="btn small" type="button" id="btn-exportar-bin">Exportar .bin</button>
+        <button class="btn small" type="button" id="btn-exportar-vhd" title="Entidad memory del multiciclo, en un archivo con el nombre del programa: instrucciones y datos en las 1024 palabras">Exportar .vhd (multiciclo)</button>
+      </div>
+    </div>
+    <div class="split">
+      <div>
+        <div class="subhead"><h3>Segmento .text</h3><span id="text-info"></span></div>
+        <div class="tablewrap scroll-y"><table class="bin-table" id="bin-table"></table></div>
+      </div>
+      <div>
+        <div class="subhead"><h3>Segmento .data</h3><span id="data-info"></span></div>
+        <div class="tablewrap scroll-y"><table class="bin-table" id="data-table"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pestaña 4: organización -->
+  <section class="panel" id="panel-organizacion" role="tabpanel" hidden>
+    <div class="org-grid">
+      <div>
+        <div class="stack" aria-label="Niveles de abstracción">
+          <div>Aplicaciones</div>
+          <div>Sistema operativo</div>
+          <div class="isa">Conjunto de instrucciones</div>
+          <div>Microarquitectura</div>
+          <div>RTL</div>
+          <div>Puertas lógicas</div>
+          <div>Circuitos analógicos</div>
+          <div>Componentes</div>
+          <div>Física</div>
+        </div>
+        <p class="stack-note">El compilador traduce del nivel de aplicación al conjunto de instrucciones: la interfaz que implementa la microarquitectura.</p>
+      </div>
+      <div class="org-main">
+        <div class="decode" id="decode"></div>
+        <div>
+          <div class="fmt-chips" id="fmt-chips" role="group" aria-label="Formato de instrucción"></div>
+        </div>
+        <div>
+          <h2 class="org-title" id="fmt-title">Instrucciones tipo R</h2>
+          <p class="fmt-desc" id="fmt-desc"></p>
+          <div class="band"><table class="fmt-table" id="fmt-table"></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- Pestaña 5: infografía -->
+  <section class="panel" id="panel-infografia" role="tabpanel" hidden>
+    <div class="info">
+      <p class="info-intro">Cómo funciona el compilador, en dos partes: lo que pasa <b>por dentro</b> cuando pulsas Compilar, y cómo se usa la <b>interfaz</b>. Todo corre en el navegador; no hay servidor.</p>
+
+      <div>
+        <h2><span class="tag">Parte 1</span> Por dentro: de C a código máquina</h2>
+        <p class="info-sub">Un programa pasa por 8 etapas, una tras otra. Si una etapa encuentra un error, se detiene y la barra de fases lo marca en rojo. Seguimos este programa de ejemplo:</p>
+        <div class="ejemplo-c">
+<pre><span class="f-rd">int</span> main() {
+  <span class="f-rd">int</span> a = <span class="f-imm">3</span>;
+  <span class="f-rd">return</span> <span class="f-imm">2</span> + a * <span class="f-imm">4</span>;
+}</pre>
+          <p>Resultado esperado: <b>14</b>. Al final de la tubería, ese valor queda en el registro <code>a0</code> del procesador simulado.</p>
+        </div>
+      </div>
+
+      <ol class="flujo">
+        <li class="etapa" style="--c:#1d4fd8">
+          <header><span class="num">1</span><div><h3>Análisis léxico</h3><div class="arch">lexico.js</div></div></header>
+          <div class="io"><b>Entra:</b> texto C · <b>Sale:</b> lista de tokens</div>
+          <p>Lee carácter por carácter y agrupa palabras, números y símbolos. Antes aplica el preprocesador (<code>#define</code>, <code>#ifdef</code>) y quita los comentarios.</p>
+          <div class="toks"><span class="k">int</span><span class="i">main</span><span>(</span><span>)</span><span>{</span><span class="k">int</span><span class="i">a</span><span>=</span><span class="n">3</span><span>;</span><span class="k">return</span><span class="n">2</span><span>+</span><span class="i">a</span><span>*</span><span class="n">4</span><span>;</span><span>}</span></div>
+        </li>
+        <li class="etapa" style="--c:#7c3aed">
+          <header><span class="num">2</span><div><h3>Análisis sintáctico</h3><div class="arch">sintactico.js</div></div></header>
+          <div class="io"><b>Entra:</b> tokens · <b>Sale:</b> árbol (AST)</div>
+          <p>Comprueba la gramática de C y arma un árbol que respeta la precedencia: <code>*</code> va antes que <code>+</code>.</p>
+<pre class="mues">return
+  └─ +
+     ├─ 2
+     └─ *
+        ├─ a
+        └─ 4</pre>
+        </li>
+        <li class="etapa" style="--c:#0f766e">
+          <header><span class="num">3</span><div><h3>Análisis semántico</h3><div class="arch">semantico.js</div></div></header>
+          <div class="io"><b>Entra:</b> árbol · <b>Sale:</b> árbol con tipos</div>
+          <p>Revisa que el programa tenga sentido, aunque esté bien escrito:</p>
+          <ul class="check">
+            <li><code>a</code> está declarada antes de usarse</li>
+            <li><code>2 + a * 4</code> es de tipo <code>int</code></li>
+            <li><code>return</code> coincide con el tipo de <code>main</code></li>
+            <li>ámbitos, argumentos, valor-l, <code>break</code> dentro de un bucle</li>
+          </ul>
+        </li>
+        <li class="etapa" style="--c:#b45309">
+          <header><span class="num">4</span><div><h3>Generación de código</h3><div class="arch">generador.js</div></div></header>
+          <div class="io"><b>Entra:</b> árbol con tipos · <b>Sale:</b> ensamblador RISC-V</div>
+          <p>Recorre el árbol y escribe instrucciones. Las variables locales viven en la pila (marco de <code>main</code>). Como no hay <code>mul</code>, la multiplicación llama a una rutina de suma y desplazamiento.</p>
+<pre class="mues">addi t0, zero, 3   # a = 3
+sw   t0, -12(s0)
+lw   t0, -12(s0)   # a*4
+add  t0, t0, t1    # 2 + a*4</pre>
+        </li>
+        <li class="etapa" style="--c:#a3122a">
+          <header><span class="num">5</span><div><h3>Bajada al procesador del curso</h3><div class="arch">curso.js</div></div></header>
+          <div class="io"><b>Entra:</b> RISC-V · <b>Sale:</b> solo las 33 instrucciones del curso</div>
+          <p>Reemplaza lo que el procesador del curso no tiene (<code>jal</code>, <code>jalr</code>, <code>lui</code>, <code>ecall</code>):</p>
+<pre class="mues"># llamada sin jal
+addi ra, zero, 2
+beq  zero, zero, __mulsi3
+# constante 4096 sin lui
+addi sp, zero, 2
+slli sp, sp, 11</pre>
+        </li>
+        <li class="etapa ancha" style="--c:#15803d">
+          <header><span class="num">6</span><div><h3>Traducción a MIPS32 o ARMv7</h3><div class="arch">mips.js · arm.js</div></div></header>
+          <div class="io"><b>Entra:</b> RISC-V del curso · <b>Sale:</b> la ISA elegida</div>
+          <p>Si eliges MIPS o ARM, cada instrucción se cambia por su equivalente. RISC-V se queda igual.</p>
+          <div class="trad-wrap"><table class="trad">
+            <tr><th>RISC-V</th><th>MIPS32</th><th>ARMv7</th></tr>
+            <tr><td>add t0, t0, t1</td><td>addu $t4, $t4, $t5</td><td>add r0, r0, r4</td></tr>
+            <tr><td>lw t0, -12(s0)</td><td>lw $t4, -12($fp)</td><td>ldr r0, [r2, #-12]</td></tr>
+            <tr><td>slli t3, t3, 1</td><td>sll $t7, $t7, 1</td><td>mov r5, r5, lsl #1</td></tr>
+            <tr><td>beq t4, zero, L</td><td>beq $t8, $zero, L</td><td>cmp r3, #0
+beq L</td></tr>
+          </table></div>
+        </li>
+        <li class="etapa" style="--c:#0369a1">
+          <header><span class="num">7</span><div><h3>Ensamblado</h3><div class="arch">ensamblador.js · isa_comun.js</div></div></header>
+          <div class="io"><b>Entra:</b> ensamblador · <b>Sale:</b> palabras de 32 bits</div>
+          <p>Resuelve las etiquetas y codifica cada instrucción en bits, campo por campo. Por ejemplo, <code>addi sp, zero, 2</code>:</p>
+          <div class="bits">
+            <span class="f-imm">000000000010<small>imm = 2</small></span>
+            <span class="f-rs1">00000<small>rs1 = zero</small></span>
+            <span class="f-fn">000<small>funct3</small></span>
+            <span class="f-rd">00010<small>rd = sp</small></span>
+            <span class="f-fn">0010011<small>opcode</small></span>
+          </div>
+          <p>= <code>0x00200113</code></p>
+        </li>
+        <li class="etapa" style="--c:#475569">
+          <header><span class="num">8</span><div><h3>Simulación</h3><div class="arch">simulador.js</div></div></header>
+          <div class="io"><b>Entra:</b> código máquina · <b>Sale:</b> a0, memoria y ciclos</div>
+          <p>Un procesador simulado ejecuta las palabras hasta llegar al salto final a sí mismo. Con el mismo programa, el monociclo y el multiciclo solo cambian en los ciclos:</p>
+          <div class="cifras">
+            <div><b>14</b><small>a0</small></div>
+            <div><b>57</b><small>ciclos monociclo</small></div>
+            <div><b>216</b><small>ciclos multiciclo</small></div>
+          </div>
+          <p class="io">Multiciclo: carga 5 ciclos, almacenamiento y tipo R/I 4, salto 3. Las cifras son de RISC-V; ARM ejecuta 66 instrucciones porque cada salto condicional necesita un <code>cmp</code>.</p>
+        </li>
+      </ol>
+
+      <div>
+        <h2>Reglas del procesador del curso</h2>
+        <p class="info-sub">Las tres ISAs respetan las mismas reglas, por eso dan el mismo resultado.</p>
+        <div class="reglas">
+          <div class="regla"><b>33 instrucciones</b>Tipo R (<code>add sub and or xor slt sltu sll srl sra</code>), I, cargas, almacenamientos y saltos B.</div>
+          <div class="regla"><b>Sin saltos con enlace</b>No hay <code>j</code>, <code>jal</code> ni <code>jalr</code>: las funciones se llaman con un número de sitio en <code>ra</code> y un <code>beq</code>.</div>
+          <div class="regla"><b>Sin multiplicar ni dividir</b><code>*</code>, <code>/</code> y <code>%</code> se hacen por software con sumas y desplazamientos.</div>
+          <div class="regla"><b>Sin printf</b>El resultado queda en <code>a0</code> y en las variables globales, que se muestran al terminar.</div>
+        </div>
+      </div>
+
+      <div>
+        <h2><span class="tag">Parte 2</span> La interfaz</h2>
+        <p class="info-sub">La pantalla, de arriba abajo. Los números de la maqueta corresponden a la lista.</p>
+        <div class="pantalla">
+          <div class="maqueta" aria-hidden="true">
+            <div class="fila"><span class="caja"><span class="pin">1</span>Ejemplo ▾</span><span class="caja"><span class="pin">2</span>ISA ▾</span><span class="caja"><span class="pin">3</span>Compilar · Ejecutar</span></div>
+            <div class="fila"><span class="caja" style="flex:1"><span class="pin">4</span>● Léxico → ● Sintáctico → ● Semántico → ● Generación → ● Ensamblado</span></div>
+            <div class="fila"><span class="caja" style="flex:1"><span class="pin">5</span>Código C · Ensamblador · Binario · Organización · Infografía</span></div>
+            <div class="fila"><span class="caja grande">contenido de la pestaña</span></div>
+            <div class="dos"><span class="caja"><span class="pin">6</span>Mensajes del compilador</span><span class="caja"><span class="pin">7</span>Ejecución: a0, globales y ciclos</span></div>
+          </div>
+          <ol class="pasos-ui">
+            <li><span class="pin">1</span><p><b>Elige un ejemplo</b> o escribe tu propio programa en la pestaña Código C.<small>Seis ejemplos (burbuja, Fibonacci, sumas y restas, número mayor, contador y par o impar) y dos ejemplos de error.</small></p></li>
+            <li><span class="pin">2</span><p><b>Elige la ISA:</b> RISC-V, MIPS32 o ARMv7.<small>El mismo programa corre en monociclo y multiciclo; no hay que elegir procesador.</small></p></li>
+            <li><span class="pin">3</span><p><b>Compilar</b> traduce; <b>Ejecutar</b> traduce y además corre el programa.<small>Cambiar de ejemplo o de ISA compila y ejecuta solo.</small></p></li>
+            <li><span class="pin">4</span><p><b>Barra de fases:</b> verde si la fase pasó, rojo donde se detuvo.</p></li>
+            <li><span class="pin">5</span><p><b>Pestañas</b> con cada resultado (abajo, en detalle).</p></li>
+            <li><span class="pin">6</span><p><b>Mensajes:</b> resumen de la compilación o los errores con su línea.<small>Haz clic en un error para ir a esa línea del código.</small></p></li>
+            <li><span class="pin">7</span><p><b>Ejecución:</b> el valor de <code>a0</code>, las variables globales y los ciclos en monociclo y multiciclo.</p></li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="pestanas-ui">
+        <div><b>Código C</b>Editor del programa y resumen del lenguaje admitido.</div>
+        <div><b>Ensamblador</b>El código generado para la ISA elegida, con comentarios opcionales y botón para copiar el <code>.s</code>. En RISC-V, MIPS y ARM, botón para copiar una versión lista para CPUlator y enlace al simulador.</div>
+        <div><b>Binario</b>Cada instrucción en hexadecimal y en bits coloreados por campo. Exporta <code>.hex</code>, <code>.txt</code>, <code>.bin</code> y <code>.vhd</code> (la entidad <code>memory</code> del multiciclo con el programa y sus datos ya cargados).</div>
+        <div><b>Organización</b>Niveles de abstracción, la instrucción seleccionada decodificada y la tabla de formatos de la ISA.</div>
+        <div><b>Infografía</b>Esta página.</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="console">
+    <section>
+      <h3>Mensajes del compilador</h3>
+      <ul class="msgs" id="msgs"></ul>
+    </section>
+    <section>
+      <h3>Ejecución <button class="btn small" type="button" id="btn-ejecutar-2">Ejecutar</button></h3>
+      <!-- sin ecall no hay scanf ni getchar: la entrada se oculta (interfaz.js aún la usa) -->
+      <label class="stdin-label" for="entrada" hidden>Entrada: lo que leerán <code>scanf</code> y <code>getchar</code>, una respuesta por línea</label>
+      <textarea hidden id="entrada" class="stdin" rows="3" spellcheck="false" wrap="off" placeholder="Ejemplo: 1&#10;2&#10;4"></textarea>
+      <pre class="salida mono" id="salida"></pre>
+      <div class="exitinfo" id="exitinfo"></div>
+      <div class="archivos" id="archivos" hidden></div>
+    </section>
+  </div>
+  <footer class="creditos">
+    Proyecto educativo de <a href="https://github.com/Tyrfing831">Tyrfing831</a> para <i>Arquitectura y Organización de Computadoras</i> ·
+    Diseño de la página: Claude (Anthropic), con Claude Code ·
+    <a href="https://github.com/Tyrfing831/Compilador-C-a-RISC-V-ARM-y-MIPS-para-Procesador-Multiciclo-Simulacion">Código y licencia de uso educativo</a>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- ======================= Programas de ejemplo ======================= -->
+<script type="text/plain" id="ej-error_lexico">int main() {
+    int x = 5;
+    int y = x @ 3;   // '@' no pertenece a C
+    return 0;
+}
+</script>
+<script type="text/plain" id="ej-error_semantico">int g = 3;
+int h = g + 1;              // inicializador global no constante
+
+int suma(int a, int b) {
+    return a + b;
+}
+
+void saludar() {
+    return 5;               // void no devuelve valor
+}
+
+int main() {
+    int x = 10;
+    int x = 3;              // redeclaración
+    int arr[4];
+    int arr2[2] = {1, 2, 3};// demasiados inicializadores
+    y = 4;                  // 'y' no declarada
+    arr = 5;                // no se puede asignar a un arreglo
+    x = arr + 1;            // arreglo usado como valor
+    5 = x;                  // lado izquierdo no asignable
+    x = suma(1);            // faltan argumentos
+    x = resta(4, 2);        // función no declarada
+    printf("%d %d\n", x);   // faltan valores para printf
+    break;                  // break fuera de un bucle
+    x = saludar() + 1;      // void usado como valor
+    return x;
+}
+</script>
+
+<script src="js/comun.js"></script>
+<script src="js/lexico.js"></script>
+<script src="js/sintactico.js"></script>
+<script src="js/semantico.js"></script>
+<script src="js/biblioteca.js"></script>
+<script src="js/generador.js"></script>
+<script src="js/ensamblador.js"></script>
+<script src="js/curso.js"></script>
+<script src="js/isa_comun.js"></script>
+<script src="js/mips.js"></script>
+<script src="js/arm.js"></script>
+<script src="js/simulador.js"></script>
+<script src="js/compilacion.js"></script>
+<script src="js/casos_curso.js"></script>
+<script src="js/exportar_simulador.js"></script>
+<script src="js/exportar_vhdl.js"></script>
+<script src="js/interfaz.js"></script>

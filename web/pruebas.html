@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pruebas del compilador C a RISC-V · MIPS · ARM</title>
+<script src="js/tema.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Tablero de pruebas: resumen por ISA arriba, una fila por programa, detalle al abrirla */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eef1f6; --fg: #18202d; --muted: #5a6476; --line: #d6dce6;
+  --accent: #a3122a; --accent-fg: #ffffff; --ok: #157a3c; --ok-bg: #e3f4e9; --err: #c0182c; --err-bg: #fbe6e9;
+  --na: #6b5a00; --na-bg: #f6efcf; --code-bg: #fbfcfd;
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-code: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3; --line: #2e3746;
+    --accent: #ff5d73; --accent-fg: #1a0a0d; --ok: #4cd07a; --ok-bg: #12301d; --err: #ff6b7d; --err-bg: #3a1419;
+    --na: #e6c84a; --na-bg: #332b08; --code-bg: #141920; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3; --line: #2e3746;
+  --accent: #ff5d73; --accent-fg: #1a0a0d; --ok: #4cd07a; --ok-bg: #12301d; --err: #ff6b7d; --err-bg: #3a1419;
+  --na: #e6c84a; --na-bg: #332b08; --code-bg: #141920; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { margin: 0; font-size: 1.5rem; text-wrap: balance; }
+a { color: var(--accent); }
+header p { margin: 4px 0 0; color: var(--muted); }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 7px 14px; cursor: pointer; font: inherit; font-weight: 500; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.small { padding: 3px 10px; font-size: 0.82rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tarjeta { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.tarjeta h2 { margin: 0 0 4px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tarjeta .cifra { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tarjeta .cifra small { font-size: 0.95rem; color: var(--muted); font-weight: 500; }
+.barra { height: 6px; background: var(--err-bg); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.barra span { display: block; height: 100%; background: var(--ok); }
+.herr { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.herr .estado { color: var(--muted); font-size: 0.9rem; }
+.grupo { display: flex; flex-direction: column; gap: 6px; }
+.grupo h2 { margin: 8px 0 0; font-size: 1.05rem; }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-2); }
+td.nom { font-family: var(--font-code); font-size: 12.5px; word-break: break-word; }
+tr.fila { cursor: pointer; }
+tr.fila:hover td { background: var(--surface-2); }
+.chip { display: inline-block; min-width: 46px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.falla { background: var(--err-bg); color: var(--err); }
+.chip.na { background: var(--na-bg); color: var(--na); }
+.chip.pend { background: var(--surface-2); color: var(--muted); }
+tr.detalle td { background: var(--code-bg); }
+.det { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.det pre { margin: 0; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-family: var(--font-code); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; font-variant-ligatures: none; }
+.det .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 700px) { .det .cols { grid-template-columns: minmax(0, 1fr); } }
+.det h3 { margin: 0 0 2px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.mal { color: var(--err); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pruebas del compilador C → RISC-V · MIPS · ARM</h1>
+    <p>Cada programa se compila y se ejecuta en el simulador en los 6 modos (RISC-V, MIPS32 y ARMv7, en monociclo y multiciclo); la salida se compara con la esperada. También se prueban los ejemplos del curso y la traducción y codificación de cada ISA. <a href="compilador.html">Volver al compilador</a> · <a href="diagnostico.html">Diagnóstico por módulo</a></p>
+  </header>
+  <section class="resumen" id="resumen"></section>
+  <div class="herr">
+    <button class="btn primary" id="btn-correr" type="button">Ejecutar todas las pruebas</button>
+    <label><input type="checkbox" id="solo-fallas"> Mostrar solo las fallas</label>
+    <span class="estado" id="estado"></span>
+    <button class="btn" id="btn-tema" type="button">☾ Modo oscuro</button>
+  </div>
+  <div id="unitarias"></div>
+  <div id="curso"></div>
+  <div id="grupos"></div>
+</div>
+<script src="js/comun.js"></script>
+<script src="js/lexico.js"></script>
+<script src="js/sintactico.js"></script>
+<script src="js/semantico.js"></script>
+<script src="js/biblioteca.js"></script>
+<script src="js/generador.js"></script>
+<script src="js/ensamblador.js"></script>
+<script src="js/curso.js"></script>
+<script src="js/isa_comun.js"></script>
+<script src="js/mips.js"></script>
+<script src="js/arm.js"></script>
+<script src="js/simulador.js"></script>
+<script src="js/compilacion.js"></script>
+<script src="js/casos_prueba.js"></script>
+<script src="js/casos_curso.js"></script>
+<script src="js/exportar_simulador.js"></script>
+<script src="js/exportar_vhdl.js"></script>
+<script src="js/pruebas.js"></script>
+<script src="js/pruebas_unitarias.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ETIQ = { ok: "OK", falla: "Falla", na: "N/A", pend: "…" };
+const NOMBRE_CORTO = { monociclo: "RISC-V mono", multiciclo: "RISC-V multi", mips_mono: "MIPS mono", mips_multi: "MIPS multi", arm_mono: "ARM mono", arm_multi: "ARM multi" };
+let resultados = [];
+
+const barra = (ok, total) => `<div class="barra"><span style="width:${total ? (100 * ok / total).toFixed(1) : 0}%"></span></div>`;
+function pintarResumen(unit) {
+  const tarjetas = ISAS_PRUEBA.map(isa => {
+    const vals = resultados.filter(f => !f.caso.error).map(f => f.isa[isa]).filter(Boolean);
+    const ok = vals.filter(v => v.estado === "ok").length, na = vals.filter(v => v.estado === "na").length;
+    const total = vals.length - na;
+    return `<div class="tarjeta"><h2>${NOMBRE_MODO[isa]}</h2><div class="cifra">${ok} <small>/ ${total} programas${na ? ` · ${na} N/A` : ""}</small></div>${barra(ok, total)}</div>`;
+  });
+  const errs = resultados.filter(f => f.caso.error), errOk = errs.filter(f => f.isa.monociclo && f.isa.monociclo.estado === "ok").length;
+  tarjetas.push(`<div class="tarjeta"><h2>Errores esperados</h2><div class="cifra">${errOk} <small>/ ${errs.length} detectados</small></div>${barra(errOk, errs.length)}</div>`);
+  if (unit) {
+    const ok = unit.filter(u => u.ok).length;
+    tarjetas.unshift(`<div class="tarjeta"><h2>Pruebas unitarias</h2><div class="cifra">${ok} <small>/ ${unit.length} (traducción, código máquina, simulación)</small></div>${barra(ok, unit.length)}</div>`);
+  }
+  $("resumen").innerHTML = tarjetas.join("");
+}
+function chip(r) { return `<span class="chip ${r ? r.estado : "pend"}">${r ? ETIQ[r.estado] : "—"}</span>`; }
+function pintarTablas() {
+  const solo = $("solo-fallas").checked;
+  const grupos = new Map();
+  resultados.forEach((f, i) => {
+    const falla = Object.values(f.isa).some(r => r.estado === "falla");
+    if (solo && !falla) return;
+    if (!grupos.has(f.caso.grupo)) grupos.set(f.caso.grupo, []);
+    grupos.get(f.caso.grupo).push(`<tr class="fila" data-i="${i}"><td class="nom">${esc(f.caso.nombre)}</td>${ISAS_PRUEBA.map(isa => `<td>${f.caso.error && isa !== "monociclo" ? "" : chip(f.isa[isa])}</td>`).join("")}
+      <td class="${falla ? "mal" : ""}">${esc((Object.values(f.isa).find(r => r.estado === "falla") || Object.values(f.isa)[0] || {}).detalle || "")}</td></tr>`);
+  });
+  $("grupos").innerHTML = [...grupos].map(([g, filas]) => `<section class="grupo"><h2>${esc(g)} <small class="estado">(${filas.length})</small></h2>
+    <div class="tablewrap"><table><thead><tr><th>Programa</th>${ISAS_PRUEBA.map(i => `<th>${NOMBRE_CORTO[i]}</th>`).join("")}<th>Detalle</th></tr></thead>
+    <tbody>${filas.join("")}</tbody></table></div></section>`).join("") || '<p class="estado">No hay fallas.</p>';
+}
+function detalle(f) {
+  const isa = Object.keys(f.isa).find(k => f.isa[k].estado === "falla") || Object.keys(f.isa)[0];
+  const r = f.isa[isa];
+  let h = `<div class="det"><div><b>${NOMBRE_MODO[isa]}</b>: ${esc(r.detalle || "correcto")} · ${r.pasos ? r.pasos.toLocaleString("es") + " instrucciones · " : ""}${r.ms.toFixed(1)} ms</div>`;
+  if (r.salida !== undefined && !f.caso.error) {
+    const esperado = f.caso.salida ?? `(patrón) ${f.caso.patron}`;
+    const d = f.caso.salida !== undefined ? primeraDiferencia(f.caso.salida, r.salida) : null;
+    if (d) h += `<div class="mal">Primera diferencia en la línea ${d.linea}: se esperaba «${esc(d.esperado)}», salió «${esc(d.obtenido)}»</div>`;
+    h += `<div class="cols"><div><h3>Salida esperada</h3><pre>${esc(esperado)}</pre></div><div><h3>Salida obtenida</h3><pre>${esc(r.salida)}</pre></div></div>`;
+  }
+  if (r.errores && r.errores.length > 1) h += `<div><h3>Mensajes del compilador</h3><pre>${esc(r.errores.join("\n"))}</pre></div>`;
+  h += `<div><h3>Código</h3><pre>${esc(f.caso.codigo)}</pre></div>`;
+  h += `<div><button class="btn small" type="button" data-abrir="${f.caso.id}">Abrir en el compilador</button></div></div>`;
+  return h;
+}
+$("grupos").addEventListener("click", e => {
+  const ab = e.target.closest("[data-abrir]");
+  if (ab) {
+    const f = resultados.find(x => x.caso.id === ab.dataset.abrir);
+    try { localStorage.setItem("ccrv:fuente", f.caso.codigo); localStorage.setItem("ccrv:entrada", f.caso.entrada || ""); localStorage.setItem("ccrv:isa", "monociclo"); } catch {}
+    location.href = "compilador.html#codigo-c";
+    return;
+  }
+  const tr = e.target.closest("tr.fila"); if (!tr) return;
+  const sig = tr.nextElementSibling;
+  if (sig && sig.classList.contains("detalle")) { sig.remove(); return; }
+  const d = document.createElement("tr"); d.className = "detalle";
+  d.innerHTML = `<td colspan="${ISAS_PRUEBA.length + 2}">${detalle(resultados[+tr.dataset.i])}</td>`;
+  tr.after(d);
+});
+$("solo-fallas").addEventListener("change", pintarTablas);
+
+/* ---------- pruebas unitarias ---------- */
+function pintarUnitarias(unit) {
+  $("unitarias").innerHTML = `<section class="grupo"><h2>Pruebas unitarias <small class="estado">(${unit.length})</small></h2>
+    <p class="estado">Codificación de MIPS32 y ARMv7 contra palabras conocidas, traducción (blt, slt, lógicas con inmediato negativo, banco de registros de ARM), ciclos del multiciclo, que no aparezca j/jal/jalr, y que la salida de RISC-V no haya cambiado.</p>
+    <div class="tablewrap"><table><thead><tr><th>Prueba</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>
+    ${unit.map(u => `<tr><td class="nom">${esc(u.nombre)}</td><td>${chip({ estado: u.ok ? "ok" : "falla" })} <small class="estado">${u.ms.toFixed(0)} ms</small></td><td class="${u.ok ? "" : "mal"}">${esc(u.detalle)}</td></tr>`).join("")}
+    </tbody></table></div></section>`;
+}
+
+/* ---------- ejemplos del curso ---------- */
+function pintarCurso(filas) {
+  const celda = r => `${chip(r)} <small class="estado">${r.ciclos ? r.ciclos.ciclos.toLocaleString("es") + " ciclos" : ""}</small>`;
+  const tabla = filas.map(f => `<tr><td class="nom" title="${esc(f.caso.archivo)}">${esc(f.caso.id)} · ${esc(f.caso.titulo)}</td>
+    ${MODOS_CURSO.map(m => `<td>${celda(f.modo[m])}</td>`).join("")}
+    <td class="${Object.values(f.modo).some(r => r.estado === "falla") ? "mal" : ""}">${esc((Object.values(f.modo).find(r => r.estado === "falla") || {}).detalle || `a0 = ${f.caso.codigo_salida}`)}</td></tr>`).join("");
+  $("curso").innerHTML = `<section class="grupo"><h2>Ejemplos del curso: RISC-V, MIPS32 y ARMv7 en monociclo y multiciclo <small class="estado">(${filas.length})</small></h2>
+    <p class="estado">Cada ejemplo debe devolver el valor esperado en a0 y dejar la misma memoria final que RV32IM, en las tres ISAs.</p>
+    <div class="tablewrap"><table><thead><tr><th>Ejemplo</th>${MODOS_CURSO.map(m => `<th>${NOMBRE_CORTO[m]}</th>`).join("")}<th>Detalle</th></tr></thead>
+    <tbody>${tabla}</tbody></table></div></section>`;
+}
+
+function correr() {
+  $("btn-correr").disabled = true;
+  $("estado").textContent = "Ejecutando…";
+  resultados = [];
+  const t0 = performance.now();
+  setTimeout(() => {
+    const unit = ejecutarPruebasUnitarias();
+    pintarUnitarias(unit);
+    resultados = ejecutarTodas();
+    window.resultadosPruebas = resultados;
+    pintarResumen(unit); pintarTablas();
+    const curso = ejecutarCasosCurso();
+    const cursoMal = curso.filter(f => Object.values(f.modo).some(r => r.estado === "falla")).length;
+    window.resultadosCurso = curso;
+    pintarCurso(curso);
+    $("resumen").insertAdjacentHTML("beforeend", `<div class="tarjeta"><h2>Ejemplos del curso</h2><div class="cifra">${curso.length - cursoMal} <small>/ ${curso.length} ejemplos en los 6 modos</small></div>${barra(curso.length - cursoMal, curso.length)}</div>`);
+    const fallas = resultados.filter(f => Object.values(f.isa).some(r => r.estado === "falla")).length;
+    const unitMal = unit.filter(u => !u.ok).length;
+    const total = fallas + cursoMal + unitMal;
+    $("estado").textContent = `${unit.length} pruebas unitarias + ${resultados.length} programas + ${curso.length} ejemplos del curso, en 6 modos, en ${((performance.now() - t0) / 1000).toFixed(1)} s · ${total ? total + " con fallas" : "todo correcto"}`;
+    $("btn-correr").disabled = false;
+  }, 30);
+}
+$("btn-correr").addEventListener("click", correr);
+resultados = CASOS_PRUEBA.map(caso => ({ caso, isa: {} }));
+pintarResumen(); pintarTablas();
+correr();
+</script>
+</body>
+</html>

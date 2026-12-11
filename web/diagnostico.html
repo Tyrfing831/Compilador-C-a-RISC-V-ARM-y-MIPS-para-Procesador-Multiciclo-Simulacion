@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diagnóstico general del compilador C a RISC-V · MIPS · ARM</title>
+<script src="js/tema.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Tablero de pruebas: resumen por ISA arriba, una fila por programa, detalle al abrirla */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eef1f6; --fg: #18202d; --muted: #5a6476; --line: #d6dce6;
+  --accent: #a3122a; --accent-fg: #ffffff; --ok: #157a3c; --ok-bg: #e3f4e9; --err: #c0182c; --err-bg: #fbe6e9;
+  --na: #6b5a00; --na-bg: #f6efcf; --code-bg: #fbfcfd;
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-code: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3; --line: #2e3746;
+    --accent: #ff5d73; --accent-fg: #1a0a0d; --ok: #4cd07a; --ok-bg: #12301d; --err: #ff6b7d; --err-bg: #3a1419;
+    --na: #e6c84a; --na-bg: #332b08; --code-bg: #141920; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #181e27; --surface-2: #202835; --fg: #e5e9f0; --muted: #98a2b3; --line: #2e3746;
+  --accent: #ff5d73; --accent-fg: #1a0a0d; --ok: #4cd07a; --ok-bg: #12301d; --err: #ff6b7d; --err-bg: #3a1419;
+  --na: #e6c84a; --na-bg: #332b08; --code-bg: #141920; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { margin: 0; font-size: 1.5rem; text-wrap: balance; }
+a { color: var(--accent); }
+header p { margin: 4px 0 0; color: var(--muted); }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 7px 14px; cursor: pointer; font: inherit; font-weight: 500; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.small { padding: 3px 10px; font-size: 0.82rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tarjeta { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.tarjeta h2 { margin: 0 0 4px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tarjeta .cifra { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tarjeta .cifra small { font-size: 0.95rem; color: var(--muted); font-weight: 500; }
+.barra { height: 6px; background: var(--err-bg); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.barra span { display: block; height: 100%; background: var(--ok); }
+.herr { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.herr .estado { color: var(--muted); font-size: 0.9rem; }
+.grupo { display: flex; flex-direction: column; gap: 6px; }
+.grupo h2 { margin: 8px 0 0; font-size: 1.05rem; }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-2); }
+td.nom { font-family: var(--font-code); font-size: 12.5px; word-break: break-word; }
+tr.fila { cursor: pointer; }
+tr.fila:hover td { background: var(--surface-2); }
+.chip { display: inline-block; min-width: 46px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.falla { background: var(--err-bg); color: var(--err); }
+.chip.na { background: var(--na-bg); color: var(--na); }
+.chip.pend { background: var(--surface-2); color: var(--muted); }
+tr.detalle td { background: var(--code-bg); }
+.det { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.det pre { margin: 0; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-family: var(--font-code); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; font-variant-ligatures: none; }
+.det .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 700px) { .det .cols { grid-template-columns: minmax(0, 1fr); } }
+.det h3 { margin: 0 0 2px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.mal { color: var(--err); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Diagnóstico general: 50 pruebas por módulo</h1>
+    <p>Prueba cada módulo del compilador (léxico, sintáctico, semántico, generador, bajada al procesador del curso, ensambladores y simulador) y la conversión RISC-V → MIPS32 → ARMv7: cada instrucción se ejecuta con valores de borde en los 6 modos y se compara con un modelo de referencia. <a href="compilador.html">Compilador</a> · <a href="pruebas.html">Pruebas de programas</a></p>
+  </header>
+  <section class="resumen" id="resumen"></section>
+  <div class="herr">
+    <button class="btn primary" id="btn-correr" type="button">Ejecutar el diagnóstico</button>
+    <span class="estado" id="estado"></span>
+    <button class="btn" id="btn-tema" type="button">☾ Modo oscuro</button>
+  </div>
+  <div id="modulos"></div>
+</div>
+<script src="js/comun.js"></script>
+<script src="js/lexico.js"></script>
+<script src="js/sintactico.js"></script>
+<script src="js/semantico.js"></script>
+<script src="js/biblioteca.js"></script>
+<script src="js/generador.js"></script>
+<script src="js/ensamblador.js"></script>
+<script src="js/curso.js"></script>
+<script src="js/isa_comun.js"></script>
+<script src="js/mips.js"></script>
+<script src="js/arm.js"></script>
+<script src="js/simulador.js"></script>
+<script src="js/compilacion.js"></script>
+<script src="js/casos_curso.js"></script>
+<script src="js/pruebas_unitarias.js"></script>
+<script src="js/diagnostico_modulos.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const barra = (ok, total) => `<div class="barra"><span style="width:${total ? (100 * ok / total).toFixed(1) : 0}%"></span></div>`;
+const chip = ok => `<span class="chip ${ok ? "ok" : "falla"}">${ok ? "OK" : "Falla"}</span>`;
+/* los dos ejemplos de error viven en compilador.html */
+let CASOS_EJEMPLO_ERROR = { lexico: "int main() { int a = 1 @ 2; return a; }", semantico: "" };
+async function cargarEjemplosError() {
+  try {
+    const html = await (await fetch("compilador.html", { cache: "no-store" })).text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    CASOS_EJEMPLO_ERROR = { lexico: doc.getElementById("ej-error_lexico").textContent, semantico: doc.getElementById("ej-error_semantico").textContent };
+  } catch (e) { console.warn("no se pudieron leer los ejemplos de error de compilador.html", e); }
+}
+function pintar(res, seg) {
+  const modulos = [...new Set(res.map(r => r.modulo))];
+  const ok = res.filter(r => r.ok).length;
+  $("resumen").innerHTML = `<div class="tarjeta"><h2>Total</h2><div class="cifra">${ok} <small>/ ${res.length} pruebas</small></div>${barra(ok, res.length)}</div>` +
+    modulos.map(m => { const g = res.filter(r => r.modulo === m), k = g.filter(r => r.ok).length;
+      return `<div class="tarjeta"><h2>${esc(m)}</h2><div class="cifra">${k} <small>/ ${g.length}</small></div>${barra(k, g.length)}</div>`; }).join("");
+  $("modulos").innerHTML = modulos.map(m => { const g = res.filter(r => r.modulo === m);
+    return `<section class="grupo"><h2>${esc(m)} <small class="estado">(${g.length})</small></h2><div class="tablewrap"><table>
+      <thead><tr><th>#</th><th>Prueba</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>
+      ${g.map(r => `<tr><td>${r.n}</td><td class="nom">${esc(r.nombre)}</td><td>${chip(r.ok)} <small class="estado">${r.ms.toFixed(0)} ms</small></td><td class="${r.ok ? "" : "mal"}">${esc(r.detalle)}</td></tr>`).join("")}
+      </tbody></table></div></section>`; }).join("");
+  $("estado").textContent = `${res.length} pruebas en ${seg.toFixed(1)} s · ${res.length - ok ? (res.length - ok) + " con fallas" : "todo correcto"}`;
+}
+async function correr() {
+  $("btn-correr").disabled = true; $("estado").textContent = "Ejecutando…";
+  await cargarEjemplosError();
+  setTimeout(() => {
+    const t0 = performance.now();
+    const res = ejecutarDiagnostico();
+    window.resultadosDiagnostico = res;
+    pintar(res, (performance.now() - t0) / 1000);
+    $("btn-correr").disabled = false;
+  }, 30);
+}
+$("btn-correr").addEventListener("click", correr);
+correr();
+</script>
+</body>
+</html>
